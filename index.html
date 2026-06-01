@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>寶石收集者 Gem Collector (含排行榜與說明版)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e1e2f, #2a2a40);
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            padding: 20px 10px;
+            overflow-y: auto; /* 允許垂直滾動查看排行榜與說明 */
+        }
+        #game-container {
+            text-align: center;
+            width: 100%;
+            max-width: 800px;
+        }
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: #00f2fe;
+            text-shadow: 0 0 10px rgba(0, 242, 254, 0.5);
+        }
+        #hud {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .hud-item span {
+            font-weight: bold;
+            color: #4facfe;
+        }
+        #game-canvas {
+            width: 100%;
+            height: 450px;
+            background: rgba(0, 0, 0, 0.4);
+            border: 3px solid #00f2fe;
+            border-radius: 15px;
+            position: relative;
+            cursor: pointer;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0, 242, 254, 0.2);
+            margin-bottom: 25px;
+        }
+        .gem {
+            width: 35px;
+            height: 35px;
+            position: absolute;
+            background: radial-gradient(circle, #ff007f, #7f003f);
+            clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .gem:hover {
+            transform: scale(1.15);
+            filter: brightness(1.2);
+        }
+        /* 畫面彈窗 */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 15, 26, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .screen h2 {
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            color: #00f2fe;
+        }
+        .screen p {
+            font-size: 1.2rem;
+            margin-bottom: 30px;
+            color: #ccc;
+            max-width: 550px;
+            line-height: 1.5;
+        }
+        button {
+            padding: 12px 35px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            background: linear-gradient(45deg, #00f2fe, #4facfe);
+            border: none;
+            border-radius: 25px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(0, 242, 254, 0.4);
+        }
+        button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 242, 254, 0.6);
+        }
+        .hidden {
+            display: none !important;
+        }
+
+        /* 新增：下方區塊（說明與排行榜一左一右） */
+        #bottom-section {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            width: 100%;
+            margin-top: 10px;
+            text-align: left;
+        }
+        .info-box {
+            flex: 1;
+            min-width: 280px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .info-box h3 {
+            color: #00f2fe;
+            font-size: 1.4rem;
+            margin-bottom: 15px;
+            border-bottom: 2px solid rgba(0, 242, 254, 0.3);
+            padding-bottom: 5px;
+        }
+        .info-box ul {
+            list-style-type: none;
+        }
+        .info-box li {
+            font-size: 1rem;
+            margin-bottom: 10px;
+            color: #ddd;
+            line-height: 1.5;
+        }
+        .info-box li strong {
+            color: #fff;
+        }
+
+        /* 排行榜表格樣式 */
+        #leaderboard-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 5px;
+        }
+        #leaderboard-table th, #leaderboard-table td {
+            padding: 10px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        #leaderboard-table th {
+            color: #4facfe;
+            font-weight: bold;
+        }
+        .top-rank {
+            color: #ffff00 !important; /* 第一名亮黃色 */
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>寶石收集者</h1>
+    
+    <div id="hud">
+        <div class="hud-item">關卡: <span id="level-display">1</span>/10</div>
+        <div class="hud-item">剩餘寶石: <span id="gems-display">0</span></div>
+        <div class="hud-item">分數: <span id="score-display">0</span></div>
+        <div class="hud-item">剩餘時間: <span id="time-display">0</span> 秒</div>
+    </div>
+
+    <div id="game-canvas">
+        <div id="start-screen" class="screen">
+            <h2>動態挑戰挑戰！</h2>
+            <p>點擊畫面上所有的寶石。注意！寶石會在畫面上慢慢漂移，總共有 10 個星域待你征服，準備好了嗎？</p>
+            <button id="start-btn">開始遊戲</button>
+        </div>
+
+        <div id="next-screen" class="screen hidden">
+            <h2>恭喜過關！</h2>
+            <p id="next-screen-text">準備進入下一關...</p>
+            <button id="next-btn">進入下一關</button>
+        </div>
+
+        <div id="gameover-screen" class="screen hidden">
+            <h2 id="gameover-title">遊戲結束</h2>
+            <p id="gameover-text">最終得分：0</p>
+            <button id="restart-btn">再玩一次</button>
+        </div>
+    </div>
+
+    <div id="bottom-section">
+        <div class="info-box">
+            <h3>📖 怎麼玩這個遊戲？</h3>
+            <ul>
+                <li>• <strong>操作方式：</strong> 畫面上會出現各種顏色的漂移寶石，請用滑鼠（或手指）直接點擊牠們。</li>
+                <li>• <strong>動態漂移：</strong> 寶石會緩慢地在畫面上移動並碰撞反彈，考驗你的動態視體與點擊預判。</li>
+                <li>• <strong>通關條件：</strong> 在上方的<strong>「剩餘時間」</strong>歸零前，將畫面上<strong>「剩餘寶石」</strong>清空即可過關。</li>
+                <li>• <strong>關卡與難度：</strong> 遊戲共有 10 關。關卡越高，寶石數量越多、漂移速度也會微幅加快！</li>
+                <li>• <strong>分數計算：</strong> 每點擊一顆寶石可加分，<strong>關卡越高，單顆寶石的分數就越高</strong>！</li>
+            </ul>
+        </div>
+
+        <div class="info-box">
+            <h3>🏆 榮譽排行榜 (Top 5)</h3>
+            <table id="leaderboard-table">
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">排名</th>
+                        <th style="width: 50%;">玩家名字</th>
+                        <th style="width: 25%;">分數</th>
+                    </tr>
+                </thead>
+                <tbody id="leaderboard-body">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentLevel = 1;
+    let score = 0;
+    let timeLeft = 0;
+    let timerInterval;
+    let gameLoopInterval;
+    let gemsRemaining = 0;
+    let gemsArray = []; 
+    
+    const levelSettings = {
+        1:  { gemCount: 5,  time: 15, speed: 0.8 },
+        2:  { gemCount: 9,  time: 18, speed: 1.0 },
+        3:  { gemCount: 14, time: 20, speed: 1.2 },
+        4:  { gemCount: 20, time: 22, speed: 1.5 },
+        5:  { gemCount: 25, time: 25, speed: 1.8 },
+        6:  { gemCount: 30, time: 26, speed: 2.0 },
+        7:  { gemCount: 36, time: 28, speed: 2.2 },
+        8:  { gemCount: 42, time: 30, speed: 2.5 },
+        9:  { gemCount: 50, time: 32, speed: 2.8 },
+        10: { gemCount: 60, time: 35, speed: 3.2 } 
+    };
+
+    const colors = ['#ff007f', '#00f2fe', '#7fffd4', '#ffe4e1', '#ffff00', '#ff9f43', '#b5179e'];
+
+    window.onload = function() {
+        document.getElementById('start-btn').onclick = startGame;
+        document.getElementById('next-btn').onclick = startNextLevel;
+        document.getElementById('restart-btn').onclick = restartGame;
+        
+        document.getElementById('level-display').textContent = currentLevel;
+        document.getElementById('gems-display').textContent = gemsRemaining;
+        document.getElementById('score-display').textContent = score;
+        document.getElementById('time-display').textContent = timeLeft;
+
+        // 網頁載入時，先顯示一次目前排行榜
+        showLeaderboard();
+    };
+
+    function startGame() {
+        currentLevel = 1;
+        score = 0;
+        document.getElementById('start-screen').classList.add('hidden');
+        setupLevel();
+    }
+
+    function setupLevel() {
+        clearInterval(gameLoopInterval);
+        const canvas = document.getElementById('game-canvas');
+        const oldGems = canvas.querySelectorAll('.gem');
+        oldGems.forEach(gem => gem.remove());
+        gemsArray = [];
+
+        const settings = levelSettings[currentLevel];
+        gemsRemaining = settings.gemCount;
+        timeLeft = settings.time;
+
+        document.getElementById('level-display').textContent = currentLevel;
+        document.getElementById('gems-display').textContent = gemsRemaining;
+        document.getElementById('score-display').textContent = score;
+        document.getElementById('time-display').textContent = timeLeft;
+
+        generateGems(settings.gemCount, settings.speed);
+
+        gameLoopInterval = setInterval(updatePhysics, 1000 / 60);
+        clearInterval(timerInterval);
+        timerInterval = setInterval(updateTimer, 1000);
+    }
+
+    function generateGems(count, speed) {
+        const canvas = document.getElementById('game-canvas');
+        const size = 35; 
+
+        const canvasWidth = canvas.clientWidth - size;
+        const canvasHeight = canvas.clientHeight - size;
+
+        for (let i = 0; i < count; i++) {
+            const gem = document.createElement('div');
+            gem.classList.add('gem');
+            
+            const randomX = Math.random() * canvasWidth;
+            const randomY = Math.random() * canvasHeight;
+            gem.style.left = randomX + 'px';
+            gem.style.top = randomY + 'px';
+
+            const angle = Math.random() * Math.PI * 2;
+            const vx = Math.cos(angle) * speed;
+            const vy = Math.sin(angle) * speed;
+
+            const randomColor = colors[Math.floor(Math.random() * colors.length)];
+            gem.style.background = `radial-gradient(circle, ${randomColor}, #111)`;
+
+            const gemData = {
+                element: gem,
+                x: randomX,
+                y: randomY,
+                vx: vx,
+                vy: vy,
+                size: size
+            };
+
+            gem.addEventListener('click', function(e) {
+                e.stopPropagation();
+                gem.remove();
+                gemsArray = gemsArray.filter(g => g !== gemData);
+                gemsRemaining--;
+                document.getElementById('gems-display').textContent = gemsRemaining;
+                
+                score += 10 * currentLevel;
+                document.getElementById('score-display').textContent = score;
+
+                if (gemsRemaining === 0) {
+                    checkLevelComplete();
+                }
+            });
+
+            canvas.appendChild(gem);
+            gemsArray.push(gemData);
+        }
+    }
+
+    function updatePhysics() {
+        const canvas = document.getElementById('game-canvas');
+        const canvasWidth = canvas.clientWidth;
+        const canvasHeight = canvas.clientHeight;
+
+        gemsArray.forEach(gem => {
+            gem.x += gem.vx;
+            gem.y += gem.vy;
+
+            if (gem.x <= 0) { gem.x = 0; gem.vx *= -1; }
+            if (gem.x >= canvasWidth - gem.size) { gem.x = canvasWidth - gem.size; gem.vx *= -1; }
+            if (gem.y <= 0) { gem.y = 0; gem.vy *= -1; }
+            if (gem.y >= canvasHeight - gem.size) { gem.y = canvasHeight - gem.size; gem.vy *= -1; }
+
+            gem.element.style.left = gem.x + 'px';
+            gem.element.style.top = gem.y + 'px';
+        });
+    }
+
+    function updateTimer() {
+        timeLeft--;
+        document.getElementById('time-display').textContent = timeLeft;
+
+        if (timeLeft <= 0) {
+            endGame(false);
+        }
+    }
+
+    function checkLevelComplete() {
+        clearInterval(timerInterval);
+        clearInterval(gameLoopInterval);
+        
+        if (currentLevel < 10) {
+            document.getElementById('next-screen-text').textContent = `你完成了第 ${currentLevel} 關！下一關將有 ${levelSettings[currentLevel + 1].gemCount} 顆寶石。`;
+            document.getElementById('next-screen').classList.remove('hidden');
+        } else {
+            endGame(true);
+        }
+    }
+
+    function startNextLevel() {
+        currentLevel++;
+        document.getElementById('next-screen').classList.add('hidden');
+        setupLevel();
+    }
+
+    function endGame(isWin) {
+        clearInterval(timerInterval);
+        clearInterval(gameLoopInterval);
+        const gameOverScreen = document.getElementById('gameover-screen');
+        const title = document.getElementById('gameover-title');
+        const text = document.getElementById('gameover-text');
+
+        if (isWin) {
+            title.textContent = "🏆 恭喜通關！";
+            title.style.color = "#7fffd4";
+            text.textContent = `太厲害了！你成功通過了全部 10 個移動關卡！最終總得分：${score} 分`;
+        } else {
+            title.textContent = "⏰ 時間到！遊戲結束";
+            title.style.color = "#ff007f";
+            text.textContent = `很遺憾，時間不夠了。你在第 ${currentLevel} 關止步，最終得分：${score} 分`;
+        }
+
+        gameOverScreen.classList.remove('hidden');
+        
+        // 遊戲結束時，觸發檢查是否刷新最高分排行
+        setTimeout(function() {
+            checkAndSaveScore(score);
+        }, 600);
+    }
+
+    function restartGame() {
+        document.getElementById('gameover-screen').classList.add('hidden');
+        startGame();
+    }
+
+    // ====== 排行榜邏輯系統 ======
+    
+    // 獲取並渲染排行榜
+    function showLeaderboard() {
+        // 從瀏覽器記憶體讀取前五名，如果沒有資料就給予預設初使值
+        let localData = localStorage.getItem('gemCollector_leaderboard');
+        let leaderboard = localData ? JSON.parse(localData) : [
+            { name: "老練礦工", score: 2000 },
+            { name: "手速達人", score: 1200 },
+            { name: "星際新手", score: 600 },
+            { name: "無名路人", score: 300 },
+            { name: "路過挑戰", score: 100 }
+        ];
+
+        // 依分數高低排序
+        leaderboard.sort((a, b) => b.score - a.score);
+        
+        // 渲染到 HTML 畫面上
+        const tbody = document.getElementById('leaderboard-body');
+        tbody.innerHTML = '';
+        
+        leaderboard.slice(0, 5).forEach((player, index) => {
+            const tr = document.createElement('tr');
+            if(index === 0) tr.classList.add('top-rank'); // 第一名特別加亮
+            
+            tr.innerHTML = `
+                <td>${index + 1}</td>
+                <td>${player.name}</td>
+                <td>${player.score}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    // 檢查玩家分數是否上榜，若有則儲存
+    function checkAndSaveScore(finalScore) {
+        let localData = localStorage.getItem('gemCollector_leaderboard');
+        let leaderboard = localData ? JSON.parse(localData) : [
+            { name: "老練礦工", score: 2000 },
+            { name: "手速達人", score: 1200 },
+            { name: "星際新手", score: 600 },
+            { name: "無名路人", score: 300 },
+            { name: "路過挑戰", score: 100 }
+        ];
+
+        // 判斷是否大於排行榜最後一名的分數，或者排行榜不滿5人
+        if (leaderboard.length < 5 || finalScore > leaderboard[leaderboard.length - 1].score) {
+            // 彈出輸入視窗請玩家留名
+            let playerName = prompt(` 🎉 太強了！你的分數 ${finalScore} 分成功擠進前五名排行榜！\n請留下的你的大名：`);
+            
+            // 點取消或沒輸入名字，就給預設名稱
+            if (playerName === null) return; 
+            if (playerName.trim() === "") playerName = "神祕礦工";
+
+            // 加入新紀錄
+            leaderboard.push({ name: playerName.trim(), score: finalScore });
+            // 重新由高到低排序
+            leaderboard.sort((a, b) => b.score - a.score);
+            // 只保留前五名
+            leaderboard = leaderboard.slice(0, 5);
+
+            // 儲存進瀏覽器本地空間
+            localStorage.setItem('gemCollector_leaderboard', JSON.stringify(leaderboard));
+            
+            // 刷新即時排行榜顯示
+            showLeaderboard();
+        }
+    }
+</script>
+
+</body>
+</html>
